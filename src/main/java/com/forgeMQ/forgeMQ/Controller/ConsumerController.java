@@ -2,7 +2,6 @@ package com.forgeMQ.forgeMQ.Controller;
 
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,8 +23,10 @@ import jakarta.validation.Valid;
 @RequestMapping ("/api")
 public class ConsumerController {
 
-    @Autowired
-    private ConsumerService consumerService;
+    private final ConsumerService consumerService;
+    public ConsumerController(ConsumerService consumerService) {
+        this.consumerService = consumerService;
+    }
 
     @PostMapping("/consumers")
     public ResponseEntity<ConsumerResponseDTO> createConsumer(@Valid @RequestBody ConsumerRequestDTO consumerRequestDTO) {
@@ -68,5 +69,10 @@ public class ConsumerController {
         return ResponseEntity.ok().body("Messages negatively acknowledged for consumer with id: " + consumerId);
     }
 
+    @PostMapping ("/consumers/{consumerId}/heartbeat")
+    public ResponseEntity<String> heartbeat(@PathVariable Long consumerId) {
+        consumerService.heartbeat(consumerId);
+        return ResponseEntity.ok().body("Heartbeat received for consumer with id: " + consumerId);
+    }   
     
-}
+} 

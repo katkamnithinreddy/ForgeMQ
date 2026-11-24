@@ -2,7 +2,6 @@ package com.forgeMQ.forgeMQ.Controller;
 
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,8 +19,11 @@ import jakarta.validation.Valid;
 @RestController 
 @RequestMapping ("/api/partitions")
 public class PartitionController {
-    @Autowired 
-    private PartitionService partitionService;
+    private final PartitionService partitionService;
+
+    public PartitionController(PartitionService partitionService) {
+        this.partitionService = partitionService;
+    }
 
     @PostMapping
     public ResponseEntity<PartitionResponseDTO> createPartition(@RequestBody @Valid PartitionRequestDTO request){

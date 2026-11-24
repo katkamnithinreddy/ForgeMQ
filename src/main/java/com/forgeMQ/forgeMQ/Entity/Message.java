@@ -13,7 +13,10 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 @Entity 
-@Table (name = "messages" ,uniqueConstraints = {@UniqueConstraint(columnNames = {"topic_id", "payload"})})
+@Table (name = "messages", uniqueConstraints = {
+    @UniqueConstraint(columnNames = {"topic_id", "payload"}),
+    @UniqueConstraint(columnNames = {"partition_id", "partition_offset"})
+})
 public class Message {
     @Id 
     @GeneratedValue(strategy=GenerationType.IDENTITY)
@@ -28,6 +31,8 @@ public class Message {
     private Partition partition;
     @Column (nullable = false)
     private LocalDateTime createdAt;
+    @Column(name = "partition_offset", nullable = false)
+    private Long partitionOffset;
 
     private int retryCount;
 
@@ -73,6 +78,12 @@ public class Message {
     }
     public void setPartition(Partition partition) {
         this.partition = partition;
+    }
+    public Long getPartitionOffset() {
+        return partitionOffset;
+    }
+    public void setPartitionOffset(Long partitionOffset) {
+        this.partitionOffset = partitionOffset;
     }
 
 

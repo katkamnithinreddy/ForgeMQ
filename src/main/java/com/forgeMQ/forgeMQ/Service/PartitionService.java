@@ -2,7 +2,6 @@ package com.forgeMQ.forgeMQ.Service;
 
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.forgeMQ.forgeMQ.DTOs.PartitionResponseDTO;
@@ -13,10 +12,12 @@ import com.forgeMQ.forgeMQ.Repository.TopicRepository;
 
 @Service 
 public class PartitionService {
-    @Autowired 
-    private PartitionRepository partitionRepository;
-    @Autowired 
-    private TopicRepository topicRepository;
+    private final PartitionRepository partitionRepository;
+    private final TopicRepository topicRepository;
+    public PartitionService(PartitionRepository partitionRepository, TopicRepository topicRepository) {
+        this.partitionRepository = partitionRepository;
+        this.topicRepository = topicRepository;
+    }
 
     public PartitionResponseDTO createPartition(Long topicId, Integer partitionNumber){
         Topic topic =topicRepository.findById(topicId).orElseThrow(()->new IllegalArgumentException("Topic with id "+topicId+" not found"));

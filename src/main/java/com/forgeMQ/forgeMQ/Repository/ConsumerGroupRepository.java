@@ -8,6 +8,7 @@ import com.forgeMQ.forgeMQ.Entity.ConsumerGroup;
 
 public interface ConsumerGroupRepository extends JpaRepository<ConsumerGroup,Long> {
     Optional<ConsumerGroup> findByNames(String names);
-    Optional<ConsumerGroup> findById(Long id);
+    
     boolean existsByNames(String names);
+    Optional<ConsumerGroup> findByIdForUpdate(Long id);
 }

@@ -7,12 +7,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.forgeMQ.forgeMQ.Entity.ConsumerPartitionAssignment;
 
-public interface  ConsumerPartitionAssignmentRepository extends JpaRepository<ConsumerPartitionAssignment, Long> {
+public interface ConsumerPartitionAssignmentRepository extends JpaRepository<ConsumerPartitionAssignment, Long> {
     boolean existsByConsumerIdAndPartitionId(Long consumerId, Long partitionId);
-    Optional<ConsumerPartitionAssignmentRepository> findByConsumerIdAndPartitionId(Long consumerId, Long partitionId);
-    List<ConsumerPartitionAssignmentRepository> findByConsumerId(Long consumerId);
-    Optional<ConsumerPartitionAssignmentRepository> findByConsumerGroupId(Long consumerGroupId);
+    Optional<ConsumerPartitionAssignment> findByConsumerIdAndPartitionId(Long consumerId, Long partitionId);
+    List<ConsumerPartitionAssignment> findByConsumerId(Long consumerId);
+    Optional<ConsumerPartitionAssignment> findByConsumerGroupId(Long consumerGroupId);
     boolean existsByConsumerGroupIdAndPartitionId(Long consumerGroupId, Long partitionId);
-    
-    
+    Optional<ConsumerPartitionAssignment> findByConsumerGroupIdAndPartitionId(Long consumerGroupId, Long partitionId);
+
+    void deleteByConsumerGroupId(Long consumerGroupId);
 }

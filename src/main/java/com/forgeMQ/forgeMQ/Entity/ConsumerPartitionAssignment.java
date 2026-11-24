@@ -1,5 +1,6 @@
 package com.forgeMQ.forgeMQ.Entity;
 
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
@@ -27,6 +28,9 @@ public class ConsumerPartitionAssignment {
     @ManyToOne (fetch = jakarta.persistence.FetchType.LAZY)
     @JoinColumn (name = "partition_id", nullable = false)
     private Partition partition;
+
+    @Column(nullable = false)
+    private Long generation;
 
     public ConsumerPartitionAssignment() {
     }
@@ -59,10 +63,14 @@ public class ConsumerPartitionAssignment {
     public void setPartition(Partition partition) {
         this.partition = partition;
     }
-    public boolean existsByConsumerGroupIdAndPartitionId(Long consumerGroupId, Long partitionId) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'existsByConsumerGroupIdAndPartitionId'");
+    public Long getGeneration() {
+        return generation;
     }
+    public void setGeneration(Long generation) {
+        this.generation = generation;
+    }
+    
+
 
 
 

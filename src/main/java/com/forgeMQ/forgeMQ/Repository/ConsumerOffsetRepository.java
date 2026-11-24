@@ -10,5 +10,11 @@ import com.forgeMQ.forgeMQ.Entity.ConsumerOffset;
 public interface ConsumerOffsetRepository extends JpaRepository<ConsumerOffset,Long> {
 
     Optional<ConsumerOffset> findByConsumer(Consumer consumer);
+
+    //Optional<ConsumerOffset> findByConsumerAndMessage(Consumer consumer, Message message);
+
+   // Optional<ConsumerOffset> findByConsumerAndStatus(Consumer consumer, ProcessingStatus status);
+
+    //Optional<ConsumerOffset> findByStatusAndNextRetryAtLessThanEqual(ProcessingStatus status, LocalDateTime now);
     
 }

@@ -1,6 +1,5 @@
 package com.forgeMQ.forgeMQ.Service;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.forgeMQ.forgeMQ.Entity.ConsumerGroup;
 import com.forgeMQ.forgeMQ.Entity.ConsumerGroupTopic;
@@ -11,13 +10,14 @@ import com.forgeMQ.forgeMQ.Repository.TopicRepository;
 
 @Service 
 public class ConsumerGroupTopicService {
-
-    @Autowired 
-    private ConsumerGroupTopicRepository consumerGroupTopicRepository;
-    @Autowired 
-    private ConsumerGroupRepository consumerGroupRepository;
-    @Autowired
-    private TopicRepository topicRepository;
+    private final ConsumerGroupTopicRepository consumerGroupTopicRepository;
+    private final ConsumerGroupRepository consumerGroupRepository;
+    private final TopicRepository topicRepository;
+    public ConsumerGroupTopicService(ConsumerGroupTopicRepository consumerGroupTopicRepository, ConsumerGroupRepository consumerGroupRepository, TopicRepository topicRepository) {
+        this.consumerGroupTopicRepository = consumerGroupTopicRepository;
+        this.consumerGroupRepository = consumerGroupRepository;
+        this.topicRepository = topicRepository;
+    }
 
     public ConsumerGroupTopic subscribeConsumerGroupToTopic(Long consumerGroupId, String topicName) {
         ConsumerGroup consumerGroup = consumerGroupRepository.findById(consumerGroupId)

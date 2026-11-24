@@ -3,7 +3,6 @@ package com.forgeMQ.forgeMQ.Service;
 import java.time.LocalDateTime;
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
 //import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -13,8 +12,10 @@ import com.forgeMQ.forgeMQ.Repository.ConsumerMessageAttemptRepository;
 
 @Component 
 public class RetryScheduler {
-    @Autowired 
-    ConsumerMessageAttemptRepository consumerMessageAttemptRepository;
+    private final ConsumerMessageAttemptRepository consumerMessageAttemptRepository;
+    public RetryScheduler(ConsumerMessageAttemptRepository consumerMessageAttemptRepository) {
+        this.consumerMessageAttemptRepository = consumerMessageAttemptRepository;
+    }
 
    // @Scheduled (fixedDelay = 1000)
     public void processRetryScheduler(){

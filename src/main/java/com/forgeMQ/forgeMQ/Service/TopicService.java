@@ -1,7 +1,6 @@
 package com.forgeMQ.forgeMQ.Service;
 
 import java.util.List;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.forgeMQ.forgeMQ.DTOs.TopicRequestDTO;
 import com.forgeMQ.forgeMQ.Entity.Topic;
@@ -9,8 +8,10 @@ import com.forgeMQ.forgeMQ.Repository.TopicRepository;
 
 @Service 
 public class TopicService {
-    @Autowired 
-    TopicRepository topicRepository;
+    private final TopicRepository topicRepository;
+    public TopicService(TopicRepository topicRepository) {
+        this.topicRepository = topicRepository;
+    }
 
     public Topic createTopic(TopicRequestDTO requestDTO) {
         String name = requestDTO.getName().trim().toLowerCase();

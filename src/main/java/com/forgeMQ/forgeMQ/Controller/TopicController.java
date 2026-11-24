@@ -2,7 +2,6 @@ package com.forgeMQ.forgeMQ.Controller;
 
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,8 +18,11 @@ import com.forgeMQ.forgeMQ.Service.TopicService;
 @RestController 
 @RequestMapping ("/api/topics")
 public class TopicController {
-    @Autowired 
-    TopicService topicService;
+    private final TopicService topicService;
+
+    public TopicController(TopicService topicService) {
+        this.topicService = topicService;
+    }
 
 
     @PostMapping

@@ -1,9 +1,10 @@
 package com.forgeMQ.forgeMQ.Service;
 
 import java.util.List;
+import java.util.Comparator;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+
 import com.forgeMQ.forgeMQ.DTOs.PublishMessageRequestDTO;
 import com.forgeMQ.forgeMQ.Entity.Message;
 import com.forgeMQ.forgeMQ.Entity.Partition;
@@ -14,12 +15,16 @@ import com.forgeMQ.forgeMQ.Repository.TopicRepository;
 
 @Service 
 public class MessageService {
-    @Autowired 
-    MessageRepository messageRepository;
-    @Autowired 
-    TopicRepository topicRepository;
-    @Autowired 
-    private PartitionRepository partitionRepository;
+    private final MessageRepository messageRepository;
+    private final TopicRepository topicRepository;
+    private final PartitionRepository partitionRepository;
+
+    public MessageService(MessageRepository messageRepository, TopicRepository topicRepository,
+            PartitionRepository partitionRepository) {
+        this.messageRepository = messageRepository;
+        this.topicRepository = topicRepository;
+        this.partitionRepository = partitionRepository;
+    }
 
     public Message publishMessage(String topicName,PublishMessageRequestDTO requestDTO) {
         Topic topic = topicRepository.findByName(topicName)
@@ -28,17 +33,40 @@ public class MessageService {
         if (partitions.isEmpty()) {
             throw new RuntimeException("No partitions found for topic with name " + topicName);
         }
-        int partitionIndex;
-        if(requestDTO.getMessageKey()!=null && !requestDTO.getMessageKey().isEmpty()){
-            partitionIndex = Math.abs(requestDTO.getMessageKey().hashCode()) % partitions.size();
-        } else {
-            partitionIndex = 0;
-        } // Default to the first partition if no message key is provided
-        Partition partition = partitions.get(partitionIndex); // For simplicity, we are just picking the first partition. You can implement a more sophisticated partition selection logic if needed.
+        partitions.sort(Comparator.comparing(Partition::getPartitionNumber));
+        Partition partition = selectPartition(partitions, requestDTO.getMessageKey());
+        Partition lockedPartition = partitionRepository.findByIdForUpdate(partition.getId())
+            .orElseThrow(() -> new RuntimeException("Partition with id " + partition.getId() + " not found"));
+        Long currentOffset = messageRepository.findAllByTopic(topic).stream()
+            .filter(existingMessage -> existingMessage.getPartition() != null
+                && existingMessage.getPartition().getId().equals(lockedPartition.getId())
+                && existingMessage.getPartitionOffset() != null)
+            .map(Message::getPartitionOffset)
+            .max(Comparator.naturalOrder())
+            .orElse(0L);
+        Long newOffset = currentOffset + 1;
         Message message = new Message(topic,requestDTO.getPayload());
-        message.setPartition(partition);
+        message.setPartition(lockedPartition);
+        message.setPartitionOffset(newOffset);
         return messageRepository.save(message);
     }
+
+    private Partition selectPartition(
+            List<Partition> partitions,
+            String messageKey) {
+
+        if (messageKey == null || messageKey.isBlank()) {
+            return partitions.get(0);
+        }
+
+        int index = Math.floorMod(
+            messageKey.hashCode(),
+            partitions.size()
+        );
+
+        return partitions.get(index);
+    }
+
     
     public List<Message> getMessagesByTopic(String topicName) {
         Topic topic = topicRepository.findByName(topicName)

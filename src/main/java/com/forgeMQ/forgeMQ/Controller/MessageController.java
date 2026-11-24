@@ -2,7 +2,6 @@ package com.forgeMQ.forgeMQ.Controller;
 
 import java.util.List;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,8 +20,11 @@ import jakarta.validation.Valid;
 @RestController 
 @RequestMapping ("/api/topics")
 public class MessageController {
-    @Autowired 
-    private MessageService messageService;
+    private final MessageService messageService;
+
+    public MessageController(MessageService messageService) {
+        this.messageService = messageService;
+    }
 
     @PostMapping ("/{topicName}/messages")
     public ResponseEntity<Message> publishMessage(@PathVariable String topicName, @Valid @RequestBody PublishMessageRequestDTO requestDTO) {

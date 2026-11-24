@@ -1,6 +1,5 @@
 package com.forgeMQ.forgeMQ.Controller;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -16,8 +15,12 @@ import jakarta.validation.Valid;
 @RestController 
 @RequestMapping ("/api/consumer-groups")
 public class ConsumerGroup {
-    @Autowired 
-    private ConsumerGroupService consumerGroupService;
+
+    private final ConsumerGroupService consumerGroupService;
+
+    public ConsumerGroup(ConsumerGroupService consumerGroupService) {
+        this.consumerGroupService = consumerGroupService;
+    }
 
     @PostMapping
     public ResponseEntity<com.forgeMQ.forgeMQ.Entity.ConsumerGroup> createGroup(@RequestBody @Valid ConsumerGroupRequestDTO request){

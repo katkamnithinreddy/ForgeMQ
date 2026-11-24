@@ -4,6 +4,7 @@ public class AckRequestDTO {
 
     private Long messageId;
     private String errorMessage;
+    private Long generation;
 
     public Long getMessageId() {
         return messageId;
@@ -15,5 +16,13 @@ public class AckRequestDTO {
 
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    public Long getGeneration() {
+        return generation;
+    }
+
+    public void setGeneration(Long generation) {
+        this.generation = generation;
     }
 }

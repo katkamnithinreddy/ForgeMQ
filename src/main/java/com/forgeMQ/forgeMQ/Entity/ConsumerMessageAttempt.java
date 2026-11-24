@@ -13,7 +13,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 @Entity 
-@Table (name = "consumer_message_attempts",uniqueConstraints = {@UniqueConstraint(columnNames = {"consumer_id", "message_id"})})
+@Table (name = "consumer_message_attempts",uniqueConstraints = {@UniqueConstraint(columnNames = {"consumer_group_id", "message_id"})})
 public class ConsumerMessageAttempt {
     @Id 
     @GeneratedValue(strategy = jakarta.persistence.GenerationType.IDENTITY)
@@ -21,6 +21,9 @@ public class ConsumerMessageAttempt {
     @ManyToOne 
     @JoinColumn (name = "consumer_id", nullable = false)
     Consumer consumer;
+    @ManyToOne
+    @JoinColumn (name = "consumer_group_id", nullable = false)
+    ConsumerGroup consumerGroup;
     @ManyToOne 
     @JoinColumn (name = "message_id", nullable = false)
     Message message;
@@ -33,17 +36,27 @@ public class ConsumerMessageAttempt {
     private LocalDateTime nextRetryAt;
     private LocalDateTime acknowledgedAt;
     private String lastErrorMessage;
+    @Column(name = "lease_until")
+    private LocalDateTime leaseUntil;
+
+    @Column(name = "assignment_generation")
+    private Long assignmentGeneration;
 
     public ConsumerMessageAttempt() {
     }
-    public ConsumerMessageAttempt(Consumer consumer, Message message) {
+    public ConsumerMessageAttempt(Consumer consumer,ConsumerGroup consumerGroup, Message message) {
         this.consumer = consumer;
+        this.consumerGroup = consumerGroup;
         this.message = message;
-        this.status = ProcessingStatus.DELIVERED;
+        this.status = ProcessingStatus.PROCESSING;
         this.retryCount = 0;
         this.deliveredAt = LocalDateTime.now();
         this.acknowledgedAt = null;
         this.lastErrorMessage = null;
+    }
+
+    public Long getId() {
+        return id;
     }
     public Consumer getConsumer() {
         return consumer;
@@ -51,7 +64,13 @@ public class ConsumerMessageAttempt {
     public void setConsumer(Consumer consumer) {
         this.consumer = consumer;
     }
-
+    public ConsumerGroup getConsumerGroup() {
+        return consumerGroup;
+    }
+    public void setConsumerGroup(ConsumerGroup consumerGroup) {
+        this.consumerGroup = consumerGroup;
+    }
+    
     public Message getMessage() {
         return message;
     }
@@ -93,6 +112,18 @@ public class ConsumerMessageAttempt {
     }
     public void setLastErrorMessage(String lastErrorMessage) {
         this.lastErrorMessage = lastErrorMessage;
+    }
+    public LocalDateTime getLeaseUntil() {  
+        return leaseUntil;
+    }   
+    public void setLeaseUntil(LocalDateTime leaseUntil) {  
+        this.leaseUntil = leaseUntil;  
+    }
+    public Long getAssignmentGeneration() {
+        return assignmentGeneration;
+    }
+    public void setAssignmentGeneration(Long assignmentGeneration) {
+        this.assignmentGeneration = assignmentGeneration;
     }
     
 }

@@ -24,6 +24,9 @@ public class Partition {
     private Topic topic;
     @Column (name = "partition_number", nullable = false)
     private Integer partitionNumber;
+    @Column(name = "partition_offset", nullable = false)
+    private Long partitionOffset;
+
     public Partition() {
     }
     public Partition(Topic topic, Integer partitionNumber) {
@@ -48,5 +51,10 @@ public class Partition {
     public void setPartitionNumber(Integer partitionNumber) {
         this.partitionNumber = partitionNumber;
     }
-
+    public Long getPartitionOffset() {
+        return partitionOffset;
+    }
+    public void setPartitionOffset(Long partitionOffset) {
+        this.partitionOffset = partitionOffset;
+    }
 }

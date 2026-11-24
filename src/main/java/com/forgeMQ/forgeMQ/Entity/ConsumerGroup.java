@@ -4,6 +4,8 @@ import java.time.LocalDateTime;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -22,6 +24,13 @@ public class ConsumerGroup {
 
     @Column (nullable = false)
     private LocalDateTime createdAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ConsumerGroupStatus status = ConsumerGroupStatus.STABLE;
+
+    @Column(nullable = false)
+    private Long generation = 0L;
 
     public ConsumerGroup(){
     }
@@ -44,6 +53,20 @@ public class ConsumerGroup {
     }
     public void setCreatedAt(LocalDateTime createdAt){
         this.createdAt=createdAt;
+    }
+    public ConsumerGroupStatus getStatus(){
+        return status;
+    }
+    public void setStatus(ConsumerGroupStatus status){
+        this.status=status;
+    }
+
+    public Long getGeneration(){
+        return generation;
+    }
+    
+    public void setGeneration(Long generation){
+        this.generation=generation;
     }
 
     

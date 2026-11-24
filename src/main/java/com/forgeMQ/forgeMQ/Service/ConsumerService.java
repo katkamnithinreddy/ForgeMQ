@@ -1,30 +1,41 @@
 package com.forgeMQ.forgeMQ.Service;
 
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.forgeMQ.forgeMQ.DTOs.AckRequestDTO;
 import com.forgeMQ.forgeMQ.DTOs.ConsumerRequestDTO;
 import com.forgeMQ.forgeMQ.DTOs.ConsumerResponseDTO;
 import com.forgeMQ.forgeMQ.Entity.Consumer;
 import com.forgeMQ.forgeMQ.Entity.ConsumerGroup;
+import com.forgeMQ.forgeMQ.Entity.ConsumerGroupPartitionOffset;
 import com.forgeMQ.forgeMQ.Entity.ConsumerMessageAttempt;
 import com.forgeMQ.forgeMQ.Entity.ConsumerOffset;
+import com.forgeMQ.forgeMQ.Entity.ConsumerPartitionAssignment;
+import com.forgeMQ.forgeMQ.Entity.ConsumerStatus;
 import com.forgeMQ.forgeMQ.Entity.DeadLetterQueue;
 import com.forgeMQ.forgeMQ.Entity.Message;
+import com.forgeMQ.forgeMQ.Entity.Partition;
 import com.forgeMQ.forgeMQ.Entity.ProcessingStatus;
 import com.forgeMQ.forgeMQ.Entity.Topic;
 import com.forgeMQ.forgeMQ.Repository.ConsumerGroupRepository;
 import com.forgeMQ.forgeMQ.Repository.ConsumerMessageAttemptRepository;
 import com.forgeMQ.forgeMQ.Repository.ConsumerOffsetRepository;
+import com.forgeMQ.forgeMQ.Repository.ConsumerPartitionAssignmentRepository;
 import com.forgeMQ.forgeMQ.Repository.ConsumerRepository;
 import com.forgeMQ.forgeMQ.Repository.DeadLetterQueueRepository;
 import com.forgeMQ.forgeMQ.Repository.MessageRepository;
 import com.forgeMQ.forgeMQ.Repository.TopicRepository;
+
+
 
 
 @Service 
@@ -33,20 +44,33 @@ public class ConsumerService {
     private static final int MAX_RETRIES=5;
     private static final long MAX_DELAY_SECONDS=60;
 
-    @Autowired 
-    private ConsumerRepository consumerRepository;
-    @Autowired 
-    private TopicRepository topicReposityory;
-    @Autowired 
-    private ConsumerOffsetRepository consumerOffsetRepository;
-    @Autowired 
-    private MessageRepository messageRepository;
-    @Autowired 
-    private ConsumerMessageAttemptRepository consumerMessageAttemptRepository;
-    @Autowired 
-    private DeadLetterQueueRepository deadLetterQueueRepository;
-    @Autowired 
-    private ConsumerGroupRepository consumerGroupRepository;
+    private final ConsumerRepository consumerRepository;
+    private final TopicRepository topicReposityory;
+    private final ConsumerGroupRepository consumerGroupRepository;
+    private final ConsumerOffsetRepository consumerOffsetRepository;
+    private final MessageRepository messageRepository;
+    private final ConsumerMessageAttemptRepository consumerMessageAttemptRepository;
+    private final DeadLetterQueueRepository deadLetterQueueRepository;
+    private final ConsumerGroupPartitionOffsetService consumerGroupPartitionOffsetService;
+    private final ConsumerPartitionAssignmentRepository consumerPartitionAssignmentRepository;
+    private final ConsumerRebalanceService consumerRebalanceService;
+    public ConsumerService(ConsumerRepository consumerRepository, TopicRepository topicRepository,
+         ConsumerGroupRepository consumerGroupRepository, ConsumerOffsetRepository consumerOffsetRepository, 
+         MessageRepository messageRepository, ConsumerMessageAttemptRepository consumerMessageAttemptRepository,
+          DeadLetterQueueRepository deadLetterQueueRepository, ConsumerGroupPartitionOffsetService consumerGroupPartitionOffsetService, 
+        ConsumerPartitionAssignmentRepository consumerPartitionAssignmentRepository,
+        ConsumerRebalanceService consumerRebalanceService) {
+        this.consumerRepository = consumerRepository;
+        this.topicReposityory = topicRepository;
+        this.consumerGroupRepository = consumerGroupRepository;
+        this.consumerOffsetRepository = consumerOffsetRepository;
+        this.messageRepository = messageRepository;
+        this.consumerMessageAttemptRepository = consumerMessageAttemptRepository;
+        this.deadLetterQueueRepository = deadLetterQueueRepository;
+        this.consumerGroupPartitionOffsetService = consumerGroupPartitionOffsetService;
+        this.consumerPartitionAssignmentRepository = consumerPartitionAssignmentRepository;
+        this.consumerRebalanceService = consumerRebalanceService;
+    }
 
 
     private LocalDateTime BackOffDelay(int retryCount){
@@ -65,9 +89,8 @@ public class ConsumerService {
                 consumerRequestDTO.getName(),
                 topic);
             consumer.setConsumerGroup(consumerGroup);
-            consumerRepository.save(consumer);
-            ConsumerOffset consumerOffset = new ConsumerOffset(consumer);
-            consumerOffsetRepository.save(consumerOffset);
+            Consumer savedConsumer = consumerRepository.save(consumer);
+            consumerRebalanceService.rebalance(savedConsumer.getConsumerGroup().getId());
             return new ConsumerResponseDTO(
                 consumer.getId(),
                 consumer.getName(),
@@ -99,21 +122,89 @@ public class ConsumerService {
                         consumer.getCreatedAt().toString()))
                 .toList();
     }
-
+    @Transactional
     public List<Message>  getMessagesForConsumer(Long consumerId) {
         Consumer consumer = consumerRepository.findById(consumerId)
                 .orElseThrow(() -> new RuntimeException("Consumer not found with id: " + consumerId));
-        ConsumerOffset consumerOffset = consumerOffsetRepository.findByConsumer(consumer)
-                .orElseThrow(() -> new RuntimeException("Consumer offset not found for consumer with id: " + consumerId));
-        List<Message> messages= messageRepository.findByTopicAndIdGreaterThan(consumer.getTopic(),consumerOffset.getOffset());
-        for(Message message: messages){
-            Optional<ConsumerMessageAttempt> attemptOptional = consumerMessageAttemptRepository.findByConsumerIdAndMessageId(consumerId, message.getId());
-            if (attemptOptional.isEmpty()) {
-                ConsumerMessageAttempt attempt = new ConsumerMessageAttempt(consumer, message);
-                consumerMessageAttemptRepository.save(attempt);
+        //Validate consuemr group
+        ConsumerGroup consumerGroup = consumerGroupRepository.findByIdForUpdate(consumer.getConsumerGroup().getId())
+                .orElseThrow(() -> new RuntimeException("Consumer group not found for consumer with id: " + consumerId));
+        //Find Current assignment for consumer
+        List<ConsumerPartitionAssignment> assignments = consumerPartitionAssignmentRepository.findByConsumerId(consumerId);
+        List<Message> result=new ArrayList<>();
+        LocalDateTime now=LocalDateTime.now();
+        for (ConsumerPartitionAssignment assignment : assignments) {
+            Partition partition = assignment.getPartition();
+            //validate assignment generation
+            if (!assignment.getGeneration().equals(consumerGroup.getGeneration())) {
+                continue; // Skip this partition if the assignment generation is stale
             }
+            ConsumerGroupPartitionOffset consumerGroupPartitionOffset = consumerGroupPartitionOffsetService.getOrCreateConsumerGroupPartitionOffset(consumerGroup, partition);
+            List<Message> messages = messageRepository.findByPartitionAndIdGreaterThanOrderByIdAsc(partition, consumerGroupPartitionOffset.getCommittedOffset());
+            for(Message message:messages){
+                Optional<ConsumerMessageAttempt> attemptOptional=consumerMessageAttemptRepository.findByConsumerIdAndMessageId(consumerId, message.getId());
+                if (attemptOptional.isEmpty()){
+                    ConsumerMessageAttempt newAttempt=new ConsumerMessageAttempt(consumer,consumerGroup,message);
+                    newAttempt.setStatus(ProcessingStatus.PROCESSING);
+                    newAttempt.setAssignmentGeneration(consumerGroup.getGeneration());
+                    consumerMessageAttemptRepository.save(newAttempt);
+                    result.add(message);
+                }
+                else {
+
+                ConsumerMessageAttempt attempt = attemptOptional.get();
+
+                // Already acknowledged or permanently failed
+                if (attempt.getStatus() == ProcessingStatus.ACKED ||
+                    attempt.getStatus() == ProcessingStatus.FAILED) {
+                    continue;
+                }
+
+                // Retry-ready message
+                if (attempt.getStatus() == ProcessingStatus.READY_FOR_RETRY) {
+
+                    attempt.setConsumer(consumer);
+
+                    attempt.setStatus(ProcessingStatus.PROCESSING);
+
+                    attempt.setLeaseUntil(now.plusSeconds(30));
+
+                    attempt.setAssignmentGeneration(consumerGroup.getGeneration());
+
+                    attempt.setNextRetryAt(null);
+
+                    attempt.setDeliveredAt(now);
+
+                    consumerMessageAttemptRepository.save(attempt);
+
+                    result.add(message);
+                }
+
+                // Expired processing lease
+                else if (
+                        attempt.getStatus() == ProcessingStatus.PROCESSING &&
+                        attempt.getLeaseUntil() != null &&
+                        !attempt.getLeaseUntil().isAfter(now)
+                ) {
+
+                    attempt.setConsumer(consumer);
+
+                    attempt.setLeaseUntil(now.plusSeconds(30));
+
+                    attempt.setAssignmentGeneration(consumerGroup.getGeneration());
+
+                    attempt.setDeliveredAt(now);
+
+                    consumerMessageAttemptRepository.save(attempt);
+
+                    result.add(message);
+                }
+            }
+            }
+            
         }
-        return messages;
+        result.sort(Comparator.comparing(Message::getId));
+        return result;
     }
 
     public void deleteConsumer(Long consumerId) {
@@ -122,6 +213,7 @@ public class ConsumerService {
         consumerRepository.delete(consumer);
     }
 
+    @Transactional
     public void acknowledgeMessages(Long consumerId,AckRequestDTO ackRequestDTO) {
         Consumer consumer = consumerRepository.findById(consumerId)
                 .orElseThrow(() -> new RuntimeException("Consumer not found with id: " + consumerId));
@@ -129,18 +221,72 @@ public class ConsumerService {
                 .orElseThrow(() -> new RuntimeException("Consumer offset not found for consumer with id: " + consumerId)); 
         Message message = messageRepository.findById(ackRequestDTO.getMessageId())
                 .orElseThrow(() -> new RuntimeException("Message not found with id: " + ackRequestDTO.getMessageId()));
+
         if (!message.getTopic().equals(consumer.getTopic())) {
             throw new RuntimeException("Message with id: " + ackRequestDTO.getMessageId() + " does not belong to the topic of consumer with id: " + consumerId);
         }
         if (message.getId() <= consumerOffset.getOffset()) {
             throw new RuntimeException("Message with id: " + ackRequestDTO.getMessageId() + " has already been acknowledged by consumer with id: " + consumerId);
         }
+        ConsumerGroup group = consumerGroupRepository
+            .findByIdForUpdate(consumer.getConsumerGroup().getId())
+            .orElseThrow(() ->
+                    new RuntimeException("Consumer group not found"));
+
+        // 1. Validate generation
+        if (!group.getGeneration().equals(ackRequestDTO.getGeneration())) {
+            throw new RuntimeException(
+                    "Stale consumer generation. Please rejoin the group.");
+        }
+
+       
+        // 2. Validate current partition assignment
+        ConsumerPartitionAssignment assignment =
+                consumerPartitionAssignmentRepository
+                        .findByConsumerGroupIdAndPartitionId(
+                                group.getId(),
+                                message.getPartition().getId()
+                        )
+                        .orElseThrow(() ->
+                                new RuntimeException("Partition is not assigned"));
+
+        // 3. Validate assignment owner
+        if (!assignment.getConsumer().getId().equals(consumerId)) {
+            throw new RuntimeException(
+                    "Consumer does not own this partition");
+        }
+
+        // 4. Validate assignment generation
+        if (!assignment.getGeneration().equals(ackRequestDTO.getGeneration())) {
+            throw new RuntimeException(
+                    "Stale partition assignment");
+        }
+        
+        ConsumerGroupPartitionOffset consumerGroupPartitionOffset = consumerGroupPartitionOffsetService.getOrCreateConsumerGroupPartitionOffset(consumer.getConsumerGroup(), message.getPartition());
+        if (message.getId() <= consumerGroupPartitionOffset.getCommittedOffset()) {
+            throw new RuntimeException("Message with id: " + ackRequestDTO.getMessageId() + " has already been acknowledged by consumer group with id: " + consumer.getConsumerGroup().getId());
+        }
         consumerOffset.setOffset(message.getId());
-        consumerMessageAttemptRepository.findByConsumerIdAndMessageId(consumerId, message.getId())
-                .ifPresent(attempt -> {
-                    attempt.setStatus(ProcessingStatus.ACKED);
-                    consumerMessageAttemptRepository.save(attempt);
-                });
+        Optional<ConsumerMessageAttempt> attempt = consumerMessageAttemptRepository.findByConsumerIdAndMessageId(consumerId, message.getId());
+        if(attempt.isEmpty()){
+            throw new RuntimeException("Consumer message attempt not found for consumer with id: " + consumerId + " and message with id: " + ackRequestDTO.getMessageId());
+        }
+        
+        if (attempt.get().getStatus()==ProcessingStatus.ACKED){
+            return;
+        }
+        if (attempt.get().getStatus()!=ProcessingStatus.DELIVERED && attempt.get().getStatus()!=ProcessingStatus.PROCESSING) {
+            throw new RuntimeException("Message with id: " + ackRequestDTO.getMessageId() + " is not in a valid state to be acknowledged by consumer with id: " + consumerId);
+        }
+        attempt.get().setStatus(ProcessingStatus.ACKED);
+        attempt.get().setLeaseUntil(null);
+        attempt.get().setNextRetryAt(null);
+
+        consumerMessageAttemptRepository.save(attempt.get());
+        consumerGroupPartitionOffsetService.advanceCommittedOffset(
+            consumer.getConsumerGroup(),
+            message.getPartition()
+        );
         consumerOffsetRepository.save(consumerOffset);
     }
 
@@ -171,6 +317,62 @@ public class ConsumerService {
             attempt.setStatus(ProcessingStatus.RETRYING);
         }
         attempt.setLastErrorMessage(ackRequestDTO.getErrorMessage());
+        attempt.setLeaseUntil(null);
         consumerMessageAttemptRepository.save(attempt);
     }
+
+    @Transactional
+    public void heartbeat(Long consumerId) {
+
+    Consumer consumer = consumerRepository.findById(consumerId)
+            .orElseThrow(() ->
+                    new RuntimeException("Consumer not found"));
+
+    consumer.setLastHeartbeat(LocalDateTime.now());
+    consumer.setStatus(ConsumerStatus.ACTIVE);
+
+    consumerRepository.save(consumer);
+    }
+
+    @Transactional
+    public void markInactiveConsumers() {
+        LocalDateTime timeout =
+                LocalDateTime.now().minusSeconds(30);
+        List<Consumer> inactiveConsumers =
+            consumerRepository.findByStatusAndLastHeartbeatBefore(
+                    ConsumerStatus.ACTIVE,
+                        timeout
+            );
+        for (Consumer consumer : inactiveConsumers) {
+            consumer.setStatus(ConsumerStatus.INACTIVE);
+            consumerRepository.save(consumer);
+        }
+    }
+
+    @Transactional
+    public List<Long> markInactiveAndReturnGroupIds() {
+
+    LocalDateTime timeout =
+            LocalDateTime.now().minusSeconds(30);
+
+    List<Consumer> inactiveConsumers =
+            consumerRepository.findByStatusAndLastHeartbeatBefore(
+                    ConsumerStatus.ACTIVE,
+                    timeout
+            );
+
+    Set<Long> affectedGroups = new HashSet<>();
+
+    for (Consumer consumer : inactiveConsumers) {
+
+        consumer.setStatus(ConsumerStatus.INACTIVE);
+
+        affectedGroups.add(
+                consumer.getConsumerGroup().getId()
+        );
+    }
+
+    return new ArrayList<>(affectedGroups);
+    }
+
 }

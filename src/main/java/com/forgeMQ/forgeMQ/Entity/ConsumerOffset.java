@@ -23,6 +23,7 @@ public class ConsumerOffset {
     private Long offset;
     @Column (nullable = false)
     private LocalDateTime updatedAt;
+    private ProcessingStatus status;
     public ConsumerOffset(Consumer consumer) {
         this.consumer = consumer;
         this.offset = 0L;
@@ -48,5 +49,15 @@ public class ConsumerOffset {
     }
     public LocalDateTime getUpdatedAt() {
         return updatedAt;
+
+    }
+    public void setUpdatedAt(LocalDateTime updatedAt) {
+        this.updatedAt = updatedAt;
+    }
+    public ProcessingStatus getStatus() {
+        return status;
+    }
+    public void setStatus(ProcessingStatus status){
+        this.status = status;
     }
 }

@@ -1,6 +1,5 @@
 package com.forgeMQ.forgeMQ.Service;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.forgeMQ.forgeMQ.Entity.Consumer;
@@ -17,16 +16,18 @@ import com.forgeMQ.forgeMQ.Repository.PartitionRepository;
 @Service 
 public class ConsumerPartitionAssignmentService {
 
-    @Autowired 
-    private ConsumerGroupRepository consumerGroupRepository;
-    @Autowired 
-    private ConsumerRepository consumerRepository;
-    @Autowired 
-    private PartitionRepository partitionRepository;
-    @Autowired 
-    private ConsumerPartitionAssignmentRepository consumerPartitionAssignmentRepository;
-    @Autowired 
-    private ConsumerGroupTopicRepository consumerGroupTopicRepository;
+    private final ConsumerGroupRepository consumerGroupRepository;
+    private final ConsumerRepository consumerRepository;
+    private final PartitionRepository partitionRepository;
+    private final ConsumerPartitionAssignmentRepository consumerPartitionAssignmentRepository;
+    private final ConsumerGroupTopicRepository consumerGroupTopicRepository;
+    public ConsumerPartitionAssignmentService(ConsumerGroupRepository consumerGroupRepository, ConsumerRepository consumerRepository, PartitionRepository partitionRepository, ConsumerPartitionAssignmentRepository consumerPartitionAssignmentRepository, ConsumerGroupTopicRepository consumerGroupTopicRepository) {
+        this.consumerGroupRepository = consumerGroupRepository;
+        this.consumerRepository = consumerRepository;
+        this.partitionRepository = partitionRepository;
+        this.consumerPartitionAssignmentRepository = consumerPartitionAssignmentRepository;
+        this.consumerGroupTopicRepository = consumerGroupTopicRepository;
+    }
 
     public ConsumerPartitionAssignment assignConsumerToPartition(Long consumerGroupId, Long consumerId,Long partitionId){
         //check if consumer group exists
@@ -49,7 +50,7 @@ public class ConsumerPartitionAssignmentService {
             throw new IllegalArgumentException("Partition with id "+partitionId+" is already assigned to consumer group with id "+consumerGroupId);
         }
         //consumer topic must mactch partition topic
-        if(consumer.getTopic().getId()!=partition.getTopic().getId()){
+        if(!consumer.getTopic().getId().equals(partition.getTopic().getId())){
             throw new IllegalArgumentException("Consumer with id "+consumerId+" and partition with id "+partitionId+" do not belong to the same topic");
         }
         ConsumerPartitionAssignment assignment=new ConsumerPartitionAssignment(consumer, consumerGroup, partition);
