@@ -18,7 +18,6 @@ import com.forgeMQ.forgeMQ.Entity.Consumer;
 import com.forgeMQ.forgeMQ.Entity.ConsumerGroup;
 import com.forgeMQ.forgeMQ.Entity.ConsumerGroupPartitionOffset;
 import com.forgeMQ.forgeMQ.Entity.ConsumerMessageAttempt;
-import com.forgeMQ.forgeMQ.Entity.ConsumerOffset;
 import com.forgeMQ.forgeMQ.Entity.ConsumerPartitionAssignment;
 import com.forgeMQ.forgeMQ.Entity.ConsumerStatus;
 import com.forgeMQ.forgeMQ.Entity.DeadLetterQueue;
@@ -47,7 +46,6 @@ public class ConsumerService {
     private final ConsumerRepository consumerRepository;
     private final TopicRepository topicReposityory;
     private final ConsumerGroupRepository consumerGroupRepository;
-    private final ConsumerOffsetRepository consumerOffsetRepository;
     private final MessageRepository messageRepository;
     private final ConsumerMessageAttemptRepository consumerMessageAttemptRepository;
     private final DeadLetterQueueRepository deadLetterQueueRepository;
@@ -63,7 +61,6 @@ public class ConsumerService {
         this.consumerRepository = consumerRepository;
         this.topicReposityory = topicRepository;
         this.consumerGroupRepository = consumerGroupRepository;
-        this.consumerOffsetRepository = consumerOffsetRepository;
         this.messageRepository = messageRepository;
         this.consumerMessageAttemptRepository = consumerMessageAttemptRepository;
         this.deadLetterQueueRepository = deadLetterQueueRepository;
@@ -217,16 +214,11 @@ public class ConsumerService {
     public void acknowledgeMessages(Long consumerId,AckRequestDTO ackRequestDTO) {
         Consumer consumer = consumerRepository.findById(consumerId)
                 .orElseThrow(() -> new RuntimeException("Consumer not found with id: " + consumerId));
-        ConsumerOffset consumerOffset = consumerOffsetRepository.findByConsumer(consumer)
-                .orElseThrow(() -> new RuntimeException("Consumer offset not found for consumer with id: " + consumerId)); 
         Message message = messageRepository.findById(ackRequestDTO.getMessageId())
                 .orElseThrow(() -> new RuntimeException("Message not found with id: " + ackRequestDTO.getMessageId()));
 
         if (!message.getTopic().equals(consumer.getTopic())) {
             throw new RuntimeException("Message with id: " + ackRequestDTO.getMessageId() + " does not belong to the topic of consumer with id: " + consumerId);
-        }
-        if (message.getId() <= consumerOffset.getOffset()) {
-            throw new RuntimeException("Message with id: " + ackRequestDTO.getMessageId() + " has already been acknowledged by consumer with id: " + consumerId);
         }
         ConsumerGroup group = consumerGroupRepository
             .findByIdForUpdate(consumer.getConsumerGroup().getId())
@@ -263,11 +255,10 @@ public class ConsumerService {
         }
         
         ConsumerGroupPartitionOffset consumerGroupPartitionOffset = consumerGroupPartitionOffsetService.getOrCreateConsumerGroupPartitionOffset(consumer.getConsumerGroup(), message.getPartition());
-        if (message.getId() <= consumerGroupPartitionOffset.getCommittedOffset()) {
+        if (message.getPartitionOffset() <= consumerGroupPartitionOffset.getCommittedOffset()) {
             throw new RuntimeException("Message with id: " + ackRequestDTO.getMessageId() + " has already been acknowledged by consumer group with id: " + consumer.getConsumerGroup().getId());
         }
-        consumerOffset.setOffset(message.getId());
-        Optional<ConsumerMessageAttempt> attempt = consumerMessageAttemptRepository.findByConsumerIdAndMessageId(consumerId, message.getId());
+        Optional<ConsumerMessageAttempt> attempt = consumerMessageAttemptRepository.findByConsumerGroupIdAndMessageId(consumer.getConsumerGroup().getId(), message.getId());
         if(attempt.isEmpty()){
             throw new RuntimeException("Consumer message attempt not found for consumer with id: " + consumerId + " and message with id: " + ackRequestDTO.getMessageId());
         }
@@ -287,7 +278,6 @@ public class ConsumerService {
             consumer.getConsumerGroup(),
             message.getPartition()
         );
-        consumerOffsetRepository.save(consumerOffset);
     }
 
     public void negativeAcknowledgeMessages(Long consumerId, AckRequestDTO ackRequestDTO) {
