@@ -86,6 +86,7 @@ public class ConsumerService {
                 consumerRequestDTO.getName(),
                 topic);
             consumer.setConsumerGroup(consumerGroup);
+            consumer.setLastHeartbeat(LocalDateTime.now());
             Consumer savedConsumer = consumerRepository.save(consumer);
             consumerRebalanceService.rebalance(savedConsumer.getConsumerGroup().getId());
             return new ConsumerResponseDTO(
@@ -137,13 +138,18 @@ public class ConsumerService {
                 continue; // Skip this partition if the assignment generation is stale
             }
             ConsumerGroupPartitionOffset consumerGroupPartitionOffset = consumerGroupPartitionOffsetService.getOrCreateConsumerGroupPartitionOffset(consumerGroup, partition);
-            List<Message> messages = messageRepository.findByPartitionAndIdGreaterThanOrderByIdAsc(partition, consumerGroupPartitionOffset.getCommittedOffset());
+            List<Message> messages =messageRepository.findByPartitionAndPartitionOffsetGreaterThanOrderByPartitionOffsetAsc(
+                        partition,
+                        consumerGroupPartitionOffset.getCommittedOffset()
+                );
             for(Message message:messages){
-                Optional<ConsumerMessageAttempt> attemptOptional=consumerMessageAttemptRepository.findByConsumerIdAndMessageId(consumerId, message.getId());
+                Optional<ConsumerMessageAttempt> attemptOptional=consumerMessageAttemptRepository.findByConsumerGroupIdAndMessageId(
+                consumerGroup.getId(),message.getId());
                 if (attemptOptional.isEmpty()){
                     ConsumerMessageAttempt newAttempt=new ConsumerMessageAttempt(consumer,consumerGroup,message);
                     newAttempt.setStatus(ProcessingStatus.PROCESSING);
                     newAttempt.setAssignmentGeneration(consumerGroup.getGeneration());
+                    newAttempt.setLeaseUntil(now.plusSeconds(60));
                     consumerMessageAttemptRepository.save(newAttempt);
                     result.add(message);
                 }
@@ -355,6 +361,9 @@ public class ConsumerService {
 
     for (Consumer consumer : inactiveConsumers) {
 
+        System.out.println(
+        "Marking consumer inactive: " + consumer.getId()
+        );
         consumer.setStatus(ConsumerStatus.INACTIVE);
 
         affectedGroups.add(
@@ -363,6 +372,36 @@ public class ConsumerService {
     }
 
     return new ArrayList<>(affectedGroups);
+    }
+
+    @Transactional
+    public void sendHeartbeatsForAllConsumers() {
+
+        List<Consumer> consumers =
+                consumerRepository.findByStatus(ConsumerStatus.ACTIVE);
+        for (Consumer consumer : consumers) {
+
+            consumer.setLastHeartbeat(LocalDateTime.now());
+
+        }
+        consumerRepository.saveAll(consumers);
+        System.out.println(
+                "Heartbeats updated for " + consumers.size() + " consumers"
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public List<Long> getGroupsWithActiveUnassignedConsumers() {
+
+        List<Consumer> activeConsumers =
+                consumerRepository.findByStatus(ConsumerStatus.ACTIVE);
+
+        return activeConsumers.stream()
+                .filter(consumer ->
+                    !consumerPartitionAssignmentRepository.existsByConsumerId(consumer.getId()))
+                .map(consumer -> consumer.getConsumerGroup().getId())
+                .distinct()
+                .toList();
     }
 
 }

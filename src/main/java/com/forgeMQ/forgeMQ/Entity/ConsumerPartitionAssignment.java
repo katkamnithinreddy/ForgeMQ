@@ -30,7 +30,7 @@ public class ConsumerPartitionAssignment {
     private Partition partition;
 
     @Column(nullable = false)
-    private Long generation;
+    private Long generation=0L;
 
     public ConsumerPartitionAssignment() {
     }

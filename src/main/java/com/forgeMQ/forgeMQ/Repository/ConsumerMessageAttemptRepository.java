@@ -58,10 +58,7 @@ public interface ConsumerMessageAttemptRepository extends JpaRepository<Consumer
             @Param("messageId") Long messageId
     );
 
-    Optional<ConsumerMessageAttempt> findByConsumerGroupIdAndMessageId(
-        Long groupId,
-        Long messageId
-    );
+   
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
     SELECT a FROM ConsumerMessageAttempt a
@@ -72,4 +69,8 @@ public interface ConsumerMessageAttemptRepository extends JpaRepository<Consumer
             @Param("groupId") Long groupId,
             @Param("messageId") Long messageId
     );
+
+    Optional<ConsumerMessageAttempt> findByConsumerGroupIdAndMessageId(
+        Long groupId, Long messageId
+);
 }

@@ -16,4 +16,6 @@ public interface ConsumerPartitionAssignmentRepository extends JpaRepository<Con
     Optional<ConsumerPartitionAssignment> findByConsumerGroupIdAndPartitionId(Long consumerGroupId, Long partitionId);
 
     void deleteByConsumerGroupId(Long consumerGroupId);
+    boolean existsByConsumerId(Long consumerId);
 }
+

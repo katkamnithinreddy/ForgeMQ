@@ -33,7 +33,7 @@ public class ConsumerGroupPartitionOffsetService {
             offset = new ConsumerGroupPartitionOffset();
             offset.setConsumerGroup(consumerGroup);
             offset.setPartition(partition);
-            offset.setCommittedOffset(0L); // Initialize with 0 or any default value
+            offset.setCommittedOffset(-1L); // Initialize with 0 or any default value
             offset.setLastUpdated(LocalDateTime.now());
             consumerGroupPartitionOffsetRepository.save(offset);
         }

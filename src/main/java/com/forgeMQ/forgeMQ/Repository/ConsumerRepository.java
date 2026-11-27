@@ -9,6 +9,8 @@ import com.forgeMQ.forgeMQ.Entity.Consumer;
 import com.forgeMQ.forgeMQ.Entity.ConsumerStatus;
 import com.forgeMQ.forgeMQ.Entity.ConsumerGroup;
 
+
+
 public interface ConsumerRepository extends JpaRepository<Consumer,Long> {
 
     boolean existsByName(String name);
@@ -22,5 +24,7 @@ public interface ConsumerRepository extends JpaRepository<Consumer,Long> {
     );
 
     List<Consumer> findByConsumerGroupAndStatus(ConsumerGroup consumerGroup, ConsumerStatus status);
+
+    List<Consumer> findByStatus(ConsumerStatus status);
     
 }

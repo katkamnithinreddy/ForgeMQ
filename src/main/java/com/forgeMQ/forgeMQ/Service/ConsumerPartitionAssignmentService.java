@@ -49,11 +49,12 @@ public class ConsumerPartitionAssignmentService {
         if(consumerPartitionAssignmentRepository.existsByConsumerGroupIdAndPartitionId(consumerGroupId, partitionId)){
             throw new IllegalArgumentException("Partition with id "+partitionId+" is already assigned to consumer group with id "+consumerGroupId);
         }
-        //consumer topic must mactch partition topic
+        //consumer topic must match partition topic
         if(!consumer.getTopic().getId().equals(partition.getTopic().getId())){
             throw new IllegalArgumentException("Consumer with id "+consumerId+" and partition with id "+partitionId+" do not belong to the same topic");
         }
         ConsumerPartitionAssignment assignment=new ConsumerPartitionAssignment(consumer, consumerGroup, partition);
+        assignment.setGeneration(consumerGroup.getGeneration());
         consumerPartitionAssignmentRepository.save(assignment);
         return assignment;
     }

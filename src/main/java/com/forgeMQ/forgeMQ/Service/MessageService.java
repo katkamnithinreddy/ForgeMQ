@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Comparator;
 
 import org.springframework.stereotype.Service;
+import jakarta.transaction.Transactional;
 
 import com.forgeMQ.forgeMQ.DTOs.PublishMessageRequestDTO;
 import com.forgeMQ.forgeMQ.Entity.Message;
@@ -26,30 +27,63 @@ public class MessageService {
         this.partitionRepository = partitionRepository;
     }
 
-    public Message publishMessage(String topicName,PublishMessageRequestDTO requestDTO) {
+    
+    @Transactional
+    public Message publishMessage(
+            String topicName,
+            PublishMessageRequestDTO requestDTO) {
+
         Topic topic = topicRepository.findByName(topicName)
-                .orElseThrow(() -> new RuntimeException("Topic with name " + topicName + " not found"));
-        List<Partition> partitions = partitionRepository.findByTopicId(topic.getId());
+                .orElseThrow(() ->
+                        new RuntimeException(
+                                "Topic with name " + topicName + " not found"));
+
+        List<Partition> partitions =
+                partitionRepository.findByTopicId(topic.getId());
+
         if (partitions.isEmpty()) {
-            throw new RuntimeException("No partitions found for topic with name " + topicName);
+            throw new RuntimeException(
+                    "No partitions found for topic with name " + topicName);
         }
-        partitions.sort(Comparator.comparing(Partition::getPartitionNumber));
-        Partition partition = selectPartition(partitions, requestDTO.getMessageKey());
-        Partition lockedPartition = partitionRepository.findByIdForUpdate(partition.getId())
-            .orElseThrow(() -> new RuntimeException("Partition with id " + partition.getId() + " not found"));
-        Long currentOffset = messageRepository.findAllByTopic(topic).stream()
-            .filter(existingMessage -> existingMessage.getPartition() != null
-                && existingMessage.getPartition().getId().equals(lockedPartition.getId())
-                && existingMessage.getPartitionOffset() != null)
-            .map(Message::getPartitionOffset)
-            .max(Comparator.naturalOrder())
-            .orElse(0L);
+
+        partitions.sort(
+                Comparator.comparing(Partition::getPartitionNumber)
+        );
+
+        Partition partition =
+                selectPartition(partitions, requestDTO.getMessageKey());
+
+        // Lock partition
+        Partition lockedPartition =
+                partitionRepository.findByIdForUpdate(partition.getId())
+                        .orElseThrow(() ->
+                                new RuntimeException(
+                                        "Partition with id " +
+                                        partition.getId() + " not found"));
+
+        // Find latest offset for this partition
+        Long currentOffset =
+                messageRepository.findAllByTopic(topic).stream()
+                        .filter(message ->
+                                message.getPartition() != null
+                                && message.getPartition().getId()
+                                        .equals(lockedPartition.getId())
+                                && message.getPartitionOffset() != null)
+                        .map(Message::getPartitionOffset)
+                        .max(Comparator.naturalOrder())
+                        .orElse(0L);
+
         Long newOffset = currentOffset + 1;
-        Message message = new Message(topic,requestDTO.getPayload());
+
+        Message message =
+                new Message(topic, requestDTO.getPayload());
+
         message.setPartition(lockedPartition);
         message.setPartitionOffset(newOffset);
+
         return messageRepository.save(message);
     }
+
 
     private Partition selectPartition(
             List<Partition> partitions,

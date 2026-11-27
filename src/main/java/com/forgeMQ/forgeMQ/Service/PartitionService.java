@@ -27,6 +27,7 @@ public class PartitionService {
         Partition partition=new Partition();
         partition.setTopic(topic);
         partition.setPartitionNumber(partitionNumber);
+        partition.setPartitionOffset(0L);
         return new PartitionResponseDTO(partitionRepository.save(partition).getId(),topicId,partitionNumber);
     }
     public List<PartitionResponseDTO> getAllPartitions(){
