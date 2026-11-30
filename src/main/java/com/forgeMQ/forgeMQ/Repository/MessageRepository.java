@@ -9,6 +9,7 @@ import org.springframework.data.repository.query.Param;
 import com.forgeMQ.forgeMQ.Entity.Message;
 import com.forgeMQ.forgeMQ.Entity.Partition;
 import com.forgeMQ.forgeMQ.Entity.Topic;
+import java.util.Optional;
 
 public interface MessageRepository extends JpaRepository<Message, Long> {
 
@@ -28,6 +29,18 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
         Partition partition,
         Long partitionOffset
     );
+
+    Optional<Message> findByPartitionAndPartitionOffset(
+        Partition partition,
+        Long partitionOffset
+    );
+
+    @Query("""
+    SELECT COALESCE(MAX(m.partitionOffset), -1)
+    FROM Message m
+    WHERE m.partition.id = :partitionId
+    """)
+    Long findMaxPartitionOffset(@Param("partitionId") Long partitionId);
 
     
     

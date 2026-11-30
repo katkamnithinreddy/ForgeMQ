@@ -2,7 +2,7 @@ package com.forgeMQ.forgeMQ.Service;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -120,93 +120,172 @@ public class ConsumerService {
                         consumer.getCreatedAt().toString()))
                 .toList();
     }
+   
     @Transactional
-    public List<Message>  getMessagesForConsumer(Long consumerId) {
+    public List<Message> getMessagesForConsumer(Long consumerId) {
+
+        // 1. Find consumer
         Consumer consumer = consumerRepository.findById(consumerId)
-                .orElseThrow(() -> new RuntimeException("Consumer not found with id: " + consumerId));
-        //Validate consuemr group
-        ConsumerGroup consumerGroup = consumerGroupRepository.findByIdForUpdate(consumer.getConsumerGroup().getId())
-                .orElseThrow(() -> new RuntimeException("Consumer group not found for consumer with id: " + consumerId));
-        //Find Current assignment for consumer
-        List<ConsumerPartitionAssignment> assignments = consumerPartitionAssignmentRepository.findByConsumerId(consumerId);
-        List<Message> result=new ArrayList<>();
-        LocalDateTime now=LocalDateTime.now();
+                .orElseThrow(() ->
+                        new RuntimeException("Consumer not found with id: " + consumerId));
+
+        // 2. Validate consumer status
+        if (consumer.getStatus() != ConsumerStatus.ACTIVE) {
+            throw new RuntimeException("Inactive consumer cannot fetch messages");
+        }
+
+        // 3. Lock consumer group
+        ConsumerGroup consumerGroup = consumerGroupRepository
+                .findByIdForUpdate(consumer.getConsumerGroup().getId())
+                .orElseThrow(() ->
+                        new RuntimeException("Consumer group not found"));
+
+        List<Message> result = new ArrayList<>();
+
+        LocalDateTime now = LocalDateTime.now();
+
+        // 4. Find current partition assignments
+        List<ConsumerPartitionAssignment> assignments =
+                consumerPartitionAssignmentRepository.findByConsumerId(consumerId);
+        if (assignments.isEmpty()) {
+            return Collections.emptyList();
+        }
+
         for (ConsumerPartitionAssignment assignment : assignments) {
+
             Partition partition = assignment.getPartition();
-            //validate assignment generation
+
+            // 5. Validate assignment generation
             if (!assignment.getGeneration().equals(consumerGroup.getGeneration())) {
-                continue; // Skip this partition if the assignment generation is stale
+                continue;
             }
-            ConsumerGroupPartitionOffset consumerGroupPartitionOffset = consumerGroupPartitionOffsetService.getOrCreateConsumerGroupPartitionOffset(consumerGroup, partition);
-            List<Message> messages =messageRepository.findByPartitionAndPartitionOffsetGreaterThanOrderByPartitionOffsetAsc(
-                        partition,
-                        consumerGroupPartitionOffset.getCommittedOffset()
+
+            // 6. Get group partition offset
+            ConsumerGroupPartitionOffset groupOffset =
+                    consumerGroupPartitionOffsetService
+                            .getOrCreateConsumerGroupPartitionOffset(
+                                    consumerGroup,
+                                    partition
+                            );
+
+            // 7. Calculate next expected offset
+            Long nextExpectedOffset = groupOffset.getCommittedOffset() + 1;
+
+            // 8. Retrieve only the next expected message
+            Optional<Message> messageOptional =
+                    messageRepository.findByPartitionAndPartitionOffset(
+                            partition,
+                            nextExpectedOffset
+                    );
+
+            if (messageOptional.isEmpty()) {
+                continue;
+            }
+
+            Message message = messageOptional.get();
+
+            // 9. Find existing processing attempt
+            Optional<ConsumerMessageAttempt> attemptOptional =
+                    consumerMessageAttemptRepository.findByConsumerGroupIdAndMessageId(
+                            consumerGroup.getId(),
+                            message.getId()
+                    );
+
+            // CASE 1: First delivery
+            if (attemptOptional.isEmpty()) {
+
+                ConsumerMessageAttempt newAttempt =
+                        new ConsumerMessageAttempt(
+                                consumer,
+                                consumerGroup,
+                                message
+                        );
+
+                newAttempt.setStatus(ProcessingStatus.PROCESSING);
+
+                newAttempt.setAssignmentGeneration(
+                        consumerGroup.getGeneration()
                 );
-            for(Message message:messages){
-                Optional<ConsumerMessageAttempt> attemptOptional=consumerMessageAttemptRepository.findByConsumerGroupIdAndMessageId(
-                consumerGroup.getId(),message.getId());
-                if (attemptOptional.isEmpty()){
-                    ConsumerMessageAttempt newAttempt=new ConsumerMessageAttempt(consumer,consumerGroup,message);
-                    newAttempt.setStatus(ProcessingStatus.PROCESSING);
-                    newAttempt.setAssignmentGeneration(consumerGroup.getGeneration());
-                    newAttempt.setLeaseUntil(now.plusSeconds(60));
-                    consumerMessageAttemptRepository.save(newAttempt);
-                    result.add(message);
-                }
-                else {
 
-                ConsumerMessageAttempt attempt = attemptOptional.get();
+                newAttempt.setLeaseUntil(now.plusSeconds(30));
 
-                // Already acknowledged or permanently failed
-                if (attempt.getStatus() == ProcessingStatus.ACKED ||
-                    attempt.getStatus() == ProcessingStatus.FAILED) {
+                newAttempt.setDeliveredAt(now);
+
+                consumerMessageAttemptRepository.save(newAttempt);
+
+                result.add(message);
+
+                continue;
+            }
+
+            ConsumerMessageAttempt attempt = attemptOptional.get();
+
+            // CASE 2: Already acknowledged
+            if (attempt.getStatus() == ProcessingStatus.ACKED) {
+                continue;
+            }
+
+            // CASE 3: Permanently failed
+            if (attempt.getStatus() == ProcessingStatus.FAILED) {
+                continue;
+            }
+
+            // CASE 4: Retry delay is not completed
+            if (attempt.getStatus() == ProcessingStatus.RETRYING) {
+                continue;
+            }
+
+            // CASE 5: Message is ready for retry
+            if (attempt.getStatus() == ProcessingStatus.READY_FOR_RETRY) {
+
+                attempt.setConsumer(consumer);
+
+                attempt.setStatus(ProcessingStatus.PROCESSING);
+
+                attempt.setLeaseUntil(now.plusSeconds(30));
+
+                attempt.setAssignmentGeneration(
+                        consumerGroup.getGeneration()
+                );
+
+                attempt.setNextRetryAt(null);
+
+                attempt.setDeliveredAt(now);
+
+                consumerMessageAttemptRepository.save(attempt);
+
+                result.add(message);
+
+                continue;
+            }
+
+            // CASE 6: Message is already processing
+            if (attempt.getStatus() == ProcessingStatus.PROCESSING) {
+
+                // Lease is still valid: do not redeliver
+                if (attempt.getLeaseUntil() != null &&
+                        attempt.getLeaseUntil().isAfter(now)) {
+
                     continue;
                 }
 
-                // Retry-ready message
-                if (attempt.getStatus() == ProcessingStatus.READY_FOR_RETRY) {
+                // Lease expired: recover message
+                attempt.setConsumer(consumer);
 
-                    attempt.setConsumer(consumer);
+                attempt.setLeaseUntil(now.plusSeconds(30));
 
-                    attempt.setStatus(ProcessingStatus.PROCESSING);
+                attempt.setAssignmentGeneration(
+                        consumerGroup.getGeneration()
+                );
 
-                    attempt.setLeaseUntil(now.plusSeconds(30));
+                attempt.setDeliveredAt(now);
 
-                    attempt.setAssignmentGeneration(consumerGroup.getGeneration());
+                consumerMessageAttemptRepository.save(attempt);
 
-                    attempt.setNextRetryAt(null);
-
-                    attempt.setDeliveredAt(now);
-
-                    consumerMessageAttemptRepository.save(attempt);
-
-                    result.add(message);
-                }
-
-                // Expired processing lease
-                else if (
-                        attempt.getStatus() == ProcessingStatus.PROCESSING &&
-                        attempt.getLeaseUntil() != null &&
-                        !attempt.getLeaseUntil().isAfter(now)
-                ) {
-
-                    attempt.setConsumer(consumer);
-
-                    attempt.setLeaseUntil(now.plusSeconds(30));
-
-                    attempt.setAssignmentGeneration(consumerGroup.getGeneration());
-
-                    attempt.setDeliveredAt(now);
-
-                    consumerMessageAttemptRepository.save(attempt);
-
-                    result.add(message);
-                }
+                result.add(message);
             }
-            }
-            
         }
-        result.sort(Comparator.comparing(Message::getId));
+
         return result;
     }
 
@@ -259,7 +338,14 @@ public class ConsumerService {
             throw new RuntimeException(
                     "Stale partition assignment");
         }
-        
+        //Return sucessfull if already message Acknowledged
+        boolean isAlreadyAcknowledged = consumerMessageAttemptRepository
+            .findByConsumerGroupIdAndMessageId(consumer.getConsumerGroup().getId(), message.getId())
+            .map(attempt -> attempt.getStatus() == ProcessingStatus.ACKED)
+            .orElse(false);
+        if (isAlreadyAcknowledged) {
+            return;
+        }
         ConsumerGroupPartitionOffset consumerGroupPartitionOffset = consumerGroupPartitionOffsetService.getOrCreateConsumerGroupPartitionOffset(consumer.getConsumerGroup(), message.getPartition());
         if (message.getPartitionOffset() <= consumerGroupPartitionOffset.getCommittedOffset()) {
             throw new RuntimeException("Message with id: " + ackRequestDTO.getMessageId() + " has already been acknowledged by consumer group with id: " + consumer.getConsumerGroup().getId());

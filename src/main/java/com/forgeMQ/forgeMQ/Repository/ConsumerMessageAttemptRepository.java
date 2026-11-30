@@ -21,6 +21,12 @@ public interface ConsumerMessageAttemptRepository extends JpaRepository<Consumer
 
     List<ConsumerMessageAttempt> findByStatusAndNextRetryAtLessThanEqual(ProcessingStatus retrying, LocalDateTime now);
 
+    Optional<ConsumerMessageAttempt> findByConsumerGroupIdAndMessagePartitionIdAndMessagePartitionOffset(
+        Long consumerGroupId,
+        Long partitionId,
+        Long partitionOffset
+    );
+
     @Query("""
         SELECT COUNT(a) > 0
         FROM ConsumerMessageAttempt a

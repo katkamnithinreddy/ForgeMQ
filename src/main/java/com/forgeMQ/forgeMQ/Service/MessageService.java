@@ -62,16 +62,7 @@ public class MessageService {
                                         partition.getId() + " not found"));
 
         // Find latest offset for this partition
-        Long currentOffset =
-                messageRepository.findAllByTopic(topic).stream()
-                        .filter(message ->
-                                message.getPartition() != null
-                                && message.getPartition().getId()
-                                        .equals(lockedPartition.getId())
-                                && message.getPartitionOffset() != null)
-                        .map(Message::getPartitionOffset)
-                        .max(Comparator.naturalOrder())
-                        .orElse(0L);
+        Long currentOffset =messageRepository.findMaxPartitionOffset(lockedPartition.getId());
 
         Long newOffset = currentOffset + 1;
 
