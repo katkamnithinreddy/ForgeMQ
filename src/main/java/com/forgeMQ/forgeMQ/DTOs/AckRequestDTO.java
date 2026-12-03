@@ -17,6 +17,9 @@ public class AckRequestDTO {
     public String getErrorMessage() {
         return errorMessage;
     }
+    public void setErrorMessage(String errorMessage) {
+        this.errorMessage = errorMessage;
+    }
 
     public Long getGeneration() {
         return generation;

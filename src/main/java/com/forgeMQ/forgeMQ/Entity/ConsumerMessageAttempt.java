@@ -86,6 +86,9 @@ public class ConsumerMessageAttempt {
     public int getRetryCount() {
         return retryCount;
     }
+    public void setRetryCount(int retryCount) {
+        this.retryCount = retryCount;
+    }
     public void incrementRetryCount() {
         this.retryCount++;
     }

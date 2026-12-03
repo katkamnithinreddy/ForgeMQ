@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,14 +37,13 @@ import com.forgeMQ.forgeMQ.Repository.MessageRepository;
 import com.forgeMQ.forgeMQ.Repository.TopicRepository;
 
 
-
-
 @Service 
 public class ConsumerService {
 
     private static final int MAX_RETRIES=5;
     private static final long MAX_DELAY_SECONDS=60;
 
+    private static final Logger log= LoggerFactory.getLogger(ConsumerService.class);
     private final ConsumerRepository consumerRepository;
     private final TopicRepository topicReposityory;
     private final ConsumerGroupRepository consumerGroupRepository;
@@ -79,24 +80,26 @@ public class ConsumerService {
     public ConsumerResponseDTO createConsumer(ConsumerRequestDTO consumerRequestDTO) {
         Optional<Topic> topicOptional = topicReposityory.findByName(consumerRequestDTO.getTopicname());
         Optional<ConsumerGroup> consumerGroupOptional = consumerGroupRepository.findByNames(consumerRequestDTO.getConsumerGroupName());
-        if (topicOptional.isPresent() && consumerGroupOptional.isPresent()) {
-            Topic topic = topicOptional.get();
-            ConsumerGroup consumerGroup = consumerGroupOptional.get();
-            Consumer consumer = new Consumer(
-                consumerRequestDTO.getName(),
-                topic);
-            consumer.setConsumerGroup(consumerGroup);
-            consumer.setLastHeartbeat(LocalDateTime.now());
-            Consumer savedConsumer = consumerRepository.save(consumer);
-            consumerRebalanceService.rebalance(savedConsumer.getConsumerGroup().getId());
-            return new ConsumerResponseDTO(
-                consumer.getId(),
-                consumer.getName(),
-                consumer.getTopic(),
-                consumer.getCreatedAt().toString());
-        } else {
+        if(!topicOptional.isPresent()){
             throw new RuntimeException("Topic not found with name: " + consumerRequestDTO.getTopicname());
         }
+        if(!consumerGroupOptional.isPresent()){
+            throw new RuntimeException("Consumer group not found with name: " + consumerRequestDTO.getConsumerGroupName());
+        }
+        Topic topic = topicOptional.get();
+        ConsumerGroup consumerGroup = consumerGroupOptional.get();
+        Consumer consumer = new Consumer(
+            consumerRequestDTO.getName(),
+            topic);
+        consumer.setConsumerGroup(consumerGroup);
+        consumer.setLastHeartbeat(LocalDateTime.now());
+        Consumer savedConsumer = consumerRepository.save(consumer);
+        consumerRebalanceService.rebalance(savedConsumer.getConsumerGroup().getId());
+        return new ConsumerResponseDTO(
+            consumer.getId(),
+            consumer.getName(),
+            consumer.getTopic(),
+            consumer.getCreatedAt().toString());
     }
 
     public List<ConsumerResponseDTO> getAllConsumers() {
@@ -286,6 +289,13 @@ public class ConsumerService {
             }
         }
 
+
+        log.info(
+            "Messages fetched for consumer. consumerId={},group_id={}, messageCount={}",
+            consumerId,
+            consumerGroup.getId(),
+            result.size()
+        );
         return result;
     }
 
@@ -370,6 +380,11 @@ public class ConsumerService {
             consumer.getConsumerGroup(),
             message.getPartition()
         );
+        log.info(
+            "Message acknowledged. consumerId={}, messageId={}",
+            consumerId,
+            message.getId()
+        );
     }
 
     public void negativeAcknowledgeMessages(Long consumerId, AckRequestDTO ackRequestDTO) {
@@ -401,6 +416,12 @@ public class ConsumerService {
         attempt.setLastErrorMessage(ackRequestDTO.getErrorMessage());
         attempt.setLeaseUntil(null);
         consumerMessageAttemptRepository.save(attempt);
+        log.warn(
+            "Message negatively acknowledged. consumerId={}, messageId={}, retryCount={}",
+            consumerId,
+            message.getId(),
+            attempt.getRetryCount()
+        );
     }
 
     @Transactional

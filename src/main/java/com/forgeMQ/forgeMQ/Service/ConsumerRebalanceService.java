@@ -18,9 +18,13 @@ import com.forgeMQ.forgeMQ.Repository.ConsumerGroupTopicRepository;
 import com.forgeMQ.forgeMQ.Repository.ConsumerPartitionAssignmentRepository;
 import com.forgeMQ.forgeMQ.Repository.ConsumerRepository;
 import com.forgeMQ.forgeMQ.Repository.PartitionRepository;  
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 public class ConsumerRebalanceService {
+
+        private final static Logger log = LoggerFactory.getLogger(ConsumerRebalanceService.class);
 
         private final ConsumerGroupRepository consumerGroupRepository;
         private final ConsumerRepository consumerRepository;
@@ -111,5 +115,11 @@ public class ConsumerRebalanceService {
 
                 // 9. Mark group stable
                 group.setStatus(ConsumerGroupStatus.STABLE);
-                }
+
+                log.info(
+                        "Consumer group rebalanced. groupId={}, generation={}",
+                        groupId,
+                        newGeneration
+                );
+        }
 }
