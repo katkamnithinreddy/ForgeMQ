@@ -87,7 +87,7 @@ ForgeMQ follows a layered backend architecture in which REST controllers handle 
 
 ### High-Level Architecture
 
-![High Level Architecture](docs/ForgeMQ-images/high_level_design.png)
+![High Level Architecture](docs/images/high_level_design.png)
 
 ### Main Components
 
@@ -152,7 +152,7 @@ DeadLetterQueue=Stores messages that exceed the configured retry limit.
 
 ### 5.3 Entity Relationship Diagram
 
-![ER diagram](doc/ForgeMQ/ER_diagram.png)
+![ER diagram](doc/images/ER_diagram.png)
 
 ### 5.4 Important Database Design Decisions
 
@@ -228,7 +228,7 @@ If a message exceeds the configured maximum retry limit:
 
 ### Message Lifecycle
 
-![Message Life Cycle ](docs/ForgeMQ_images/Message_life_cycle.png)
+![Message Life Cycle ](docs/images/Message_life_cycle.png)
 
 ## 7. Consumer Groups and Rebalancing
 
