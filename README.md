@@ -87,7 +87,7 @@ ForgeMQ follows a layered backend architecture in which REST controllers handle 
 
 ### High-Level Architecture
 
-![alt text](image.png)
+![High Level Architecture](docs/ForgeMQ-images/high_level_design.png)
 
 ### Main Components
 
@@ -152,7 +152,7 @@ DeadLetterQueue=Stores messages that exceed the configured retry limit.
 
 ### 5.3 Entity Relationship Diagram
 
-![alt text](image-1.png)
+![ER diagram](doc/ForgeMQ/ER_diagram.png)
 
 ### 5.4 Important Database Design Decisions
 
@@ -228,7 +228,7 @@ If a message exceeds the configured maximum retry limit:
 
 ### Message Lifecycle
 
-![alt text](image-2.png)
+![Message Life Cycle ](docs/ForgeMQ_images/Message_life_cycle.png)
 
 ## 7. Consumer Groups and Rebalancing
 
@@ -400,15 +400,14 @@ ForgeMQ uses automated testing to validate business logic, database operations, 
 
 ### Test Coverage Areas
 
-| Area | What is tested |
-|---|---|
-| Message Publishing | Partition selection and offset generation |
-| Consumer Fetching | Message delivery and assignment validation |
-| ACK/NACK | Acknowledgment and failure handling |
-| Retry Mechanism | Retry scheduling and maximum retry limits |
-| Consumer Groups | Group isolation and partition assignments |
-| Rebalancing | Partition redistribution |
-| Concurrency | Simultaneous publishing, fetching, and acknowledgment |
+
+Message Publishing = Partition selection and offset generation 
+Consumer Fetching = Message delivery and assignment validation 
+ACK/NACK = Acknowlegdgment and failure handling 
+Retry Mechanism = Retry scheduling and maximum retry limits 
+Consumer Groups = Group isolation and partition assignments 
+Rebalancing = Partition redistribution 
+Concurrency = Simultaneous publishing, fetching, and acknowledgment 
 
 ### Run Tests
 
